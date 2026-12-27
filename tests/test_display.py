@@ -1,7 +1,37 @@
 """Exercise the output transitions without modifying host display hardware."""
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 from payload import svd_display as vd
+
+
+@pytest.mark.parametrize("hdr", [True, False])
+def test_hdmi_color_and_checksums(monkeypatch, hdr):
+    """EDID 1.3 treats the 1.4 digital RGB flag as a monochrome display."""
+    base = bytearray(256)
+    base[19] = 4
+    base[20] = 0xB5 if hdr else 0xA5
+    base[54:72] = bytes(range(18))
+    base[128:130] = b"\x02\x03"
+    if hdr:
+        base[132:143] = bytes.fromhex("e3 05 e0 00 e6 06 07 01 78 5a 32")
+    source = SimpleNamespace(
+        create_edid=lambda *args, **kwargs: bytes(base),
+        get_pixel_clock_info=lambda *args: (550.88, 655.35, False),
+    )
+    monkeypatch.setitem(sys.modules, "src.edid", source)
+    hdmi = vd.make_edid(3840, 2160, 60, hdr, hdmi=True)
+    assert hdmi[19:21] == b"\x03\x80"
+    assert hdmi[24] & 0x18 == 0x08
+    assert hdmi[54:72] == base[54:72]
+    assert (b"\xe6\x06" in hdmi[132:]) == hdr
+    assert sum(hdmi[:128]) % 256 == sum(hdmi[128:]) % 256 == 0
+    dp = vd.make_edid(3840, 2160, 60, hdr, hdmi=False)
+    assert dp[19:21] == base[19:21]
+    assert dp[24] & 0x18 == 0
+    assert b"\x67\x03\x0c\x00" not in dp[132:]
 
 
 @pytest.fixture
@@ -61,6 +91,23 @@ def test_rejected_mode_leaves_physical_screen_alone(device, monkeypatch):
     assert (device / "status").read_text() == "connected"
     assert (vd.DEBUG / "0/HDMI-A-1/edid_override").read_bytes() == b"reset"
     assert not vd.STATE.exists()
+
+
+def test_rejected_first_port_is_reset_before_the_next_attempt(device, monkeypatch):
+    first = vd.DRM / "card0-HDMI-A-1"
+    (first / "modes").write_text("1920x1080\n")
+    events = []
+
+    def check_reset():
+        assert (device / "status").read_text() == "connected"
+        assert (first / "status").read_text() == "detect"
+        assert (vd.DEBUG / "0/HDMI-A-1/edid_override").read_bytes() == b"reset"
+        events.append("reset")
+
+    monkeypatch.setattr(vd, "hotplug", check_reset)
+    monkeypatch.setattr(vd, "wait_for_mode", lambda output, *args: events.append(output.name))
+    assert vd.connect("card0", 3840, 2160, 60, False)
+    assert events == ["reset", "card0-HDMI-A-2"]
 
 
 def test_connect_and_restore(device, monkeypatch):
