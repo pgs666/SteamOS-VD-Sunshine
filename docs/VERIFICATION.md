@@ -16,9 +16,10 @@ after installation.
 - Steam initially used a 1920×1080 interface on a 3840×2160 scanout. Selecting
   4K60 in Display settings and **Native** for maximum game resolution produced
   a 3840×2160 Steam UI and a 3840×2160 foreground game window.
-- The physical DisplayPort connector reported disabled and DPMS off. Verify
-  actual monitor sleep with the standby indicator and power consumption with
-  a meter.
+- The physical DisplayPort connector reported disabled and DPMS off. The
+  monitor replied to DDC/CI power queries with `0x01` (on) before and after
+  the stream. It stopped responding during the stream. Confirm standby with
+  the monitor indicator and energy use with a power meter.
 - Disconnecting the client kept the desktop available for resume. Stopping
   the idle Sunshine process ran the undo command and restored the physical
   2560×1440 at 59.95 Hz output. Decky restarted Sunshine.
@@ -40,6 +41,14 @@ FFmpeg decoded both streams via VAAPI. Every sixth frame was sampled for
 luminance and frame differences, yielding 90 samples per run. Both showed
 visible content and changes. Check network performance and presentation
 timing on the remote client itself.
+
+A 65-second HDR run received 3,893 frames at 59.88 fps. About ten seconds
+after the switch, Gamescope saw a KMS change event. Sunshine reopened the
+same HDMI connector and HEVC Main 10 encoder. The session continued with
+zero DRM framebuffer warnings. On two returns from longer sessions the
+kernel logged non-fatal PCIe `UnsupReq` events on the bridge to the GPU's
+audio function. The physical screen came back both times. The kernel logged
+no `xe` GPU timeout during streaming.
 
 ## A. Fresh install
 1. In Desktop Mode run `sudo ./svd probe` from the checkout. Record the
