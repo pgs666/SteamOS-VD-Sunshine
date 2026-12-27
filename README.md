@@ -11,12 +11,11 @@ standby. Quitting the app in Moonlight restores the previous connector settings.
 
 ## Validation status
 
-**Experimental.** Read-only checks on an Arc B580 running SteamOS 3.10.3 with
-Sunshine 2026.914.233613 confirmed the active physical mode and available EDID
-controls. HDMI and DisplayPort EDIDs pass `edid-decode --check` at 4K60 in SDR
-and HDR. Simulated display switching exercises the real daemon and hooks.
-Live 4K capture, HDR, energy use and monitor wake still require hardware testing.
-The upstream author's hardware results apply to their AMD build.
+**Experimental.** On an Intel Arc B580 running SteamOS 3.10.3 and Gamescope
+3.17.2, Decky Sunshine 2026.914.233613 captured a 3840×2160 virtual HDMI
+output at 60 Hz. A Moonlight HDR session used 10-bit HEVC via VAAPI.
+The physical DisplayPort output reported DPMS off during streaming. Monitor
+standby and power savings depend on the attached display.
 See [the verification guide](docs/VERIFICATION.md).
 
 ## Requirements
@@ -36,7 +35,8 @@ In Desktop Mode, run the read-only checks from a local checkout as `deck`.
     sudo ./svd probe
     ./svd install --dry-run
 
-After ending active streams, install from that checkout.
+Quit the running app in Moonlight before installing or repairing the stack.
+Install from the checkout.
 
     bash install-virtual-display-stack.sh
 
@@ -44,14 +44,26 @@ Alternatively, bootstrap the current fork directly.
 
     curl -fsSL https://raw.githubusercontent.com/pgs666/SteamOS-VD-Sunshine/main/bootstrap.sh | bash
 
-In Game Mode, start Sunshine in Decky or toggle it off and on to reload the
-configuration. Pair Moonlight if needed. Start with 3840×2160 at 60 Hz in SDR
-and automatic KMS output selection. Launch the game after connecting and select
-3840×2160 in the game as well.
-
 The installer saves the original `sunshine.conf` as `sunshine.conf.before-svd`
 on the first edit of an existing configuration. A previous Flatpak mask requires
 manual review with `flatpak mask --system`.
+
+In Game Mode, start Sunshine in Decky or toggle it off and on to reload the
+configuration. Pair Moonlight if needed. Start with 3840×2160 at 60 Hz in SDR
+and automatic KMS output selection.
+
+### Check the Steam and game resolutions
+
+While connected, run `sudo ~/.local/bin/svd status`. Steam can choose a 1080p
+interface even when the virtual display is already at 4K. If `Xwayland :0`
+shows 1920×1080, open **Steam → Settings → Display**, turn off
+**Automatically Set Resolution** for the external display and select
+**3840×2160 at 60 Hz**. Gamescope saves the choice for the virtual monitor.
+
+Set **Maximum Game Resolution** in Steam to **Native** and launch the game
+after connecting. Check the resolution in the game too. The Xwayland lines
+describe the sizes available to applications. The game controls its internal
+rendering resolution.
 
 ### Optional connector selection
 
@@ -74,7 +86,7 @@ svd <command> [--dry-run]
 |---|---|
 | `install` | First-time setup: prerequisites → stack → Sunshine config → auto-heal |
 | `repair` | Re-apply the stack and restart the services between streams |
-| `status` | Check services and Sunshine. Run `sudo ~/.local/bin/svd status` for the active connector ID and live scanout timing |
+| `status` | Check services, Sunshine and available Gamescope Xwayland modes. Run `sudo ~/.local/bin/svd status` for the virtual connector ID and live scanout timing |
 | `probe` | Show the DRM card, physical outputs and eligible virtual ports (read-only) |
 | `check-prereqs` | Check for Decky Loader + Decky Sunshine |
 | `disable` | Switch everything off without uninstalling: virtual display, watchdog, auto-heal, and Sunshine's connect/disconnect commands. Sunshine then streams the physical display |
@@ -114,6 +126,10 @@ search `~/.local/bin`, so use `sudo ~/.local/bin/svd <command>`.
   Sunshine KMS logs separately from the virtual output state. The first
   encoder probe can run before Sunshine launches the preparation command.
   Keep an active physical display for the initial connection.
+- Switching connectors during capture can cause repeated `Couldn't get drm fb`
+  warnings. Quit the app in Moonlight and relaunch it so the preparation hook
+  finishes before capture starts. If the errors persist, restart Sunshine
+  in Decky between sessions.
 - The EDID timing limit excludes 4K120. The hook rejects unsupported modes.
   HDR requests include HDR metadata in the EDID. Check the stream's colour
   depth separately, as 4K60 RGB at 10 bits per channel exceeds the virtual

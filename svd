@@ -39,6 +39,23 @@ for m in prereqs config stack toggle heal uninstall; do source "$HERE/lib/$m.sh"
 
 do_repair() { stack_apply "$HERE"; config_apply "$HERE"; heal_install "$HERE"; log "Repair complete."; }
 
+show_gamescope_modes() {
+  # Steam can render at 1080p while the virtual connector scans out at 4K.
+  local display mode
+  local -a session=()
+  if [ "$EUID" -eq 0 ]; then session=(runuser -u deck --); fi
+  for display in :0 :1; do
+    mode=$(LC_ALL=C timeout 2 "${session[@]}" xrandr --display "$display" --current 2>/dev/null |
+      awk '$1 == "gamescope" && $2 == "connected" && $3 ~ /^[0-9]+x[0-9]+[+-]/ {
+        split($3, geometry, /[+-]/)
+        print geometry[1]
+      }') || continue
+    if [ -n "$mode" ]; then
+      printf '  Xwayland %-3s %s\n' "$display" "$mode"
+    fi
+  done
+}
+
 do_status() {
   echo "svd status (dry-run=$DRY_RUN)"
   if svd_is_disabled; then echo "  svd          DISABLED (run: svd enable)"; fi
@@ -61,6 +78,7 @@ do_status() {
   if [ -f "$VD_DIR/svd_display.py" ] && [ "$(id -u)" -eq 0 ]; then
     python3 "$VD_DIR/svd_display.py" --status
   fi
+  show_gamescope_modes
 }
 
 print_checklist() {

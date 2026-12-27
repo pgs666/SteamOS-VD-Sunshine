@@ -3,12 +3,51 @@
 Use a host with Decky Loader, Decky Sunshine and sudo access for `deck`.
 Keep a local terminal or SSH session available for recovery.
 
+## Arc B580 results (2026-12-27)
+
+SteamOS 3.10.3, Linux 7.3.9, Intel `xe`, Gamescope 3.17.2 and Decky Sunshine
+2026.914.233613. The system Flatpak commit and mask list matched before and
+after installation.
+
+- A remote Moonlight launch requested 3840×2160 at 60 Hz in HDR. The virtual
+  HDMI output became ready in 0.51 s. Sunshine mapped its KMS capture to
+  the virtual connector and selected 10-bit HEVC VAAPI with BT.2020 and PQ.
+  The 23-minute connection logged zero DRM framebuffer errors.
+- Steam initially used a 1920×1080 interface on a 3840×2160 scanout. Selecting
+  4K60 in Display settings and **Native** for maximum game resolution produced
+  a 3840×2160 Steam UI and a 3840×2160 foreground game window.
+- The physical DisplayPort connector reported disabled and DPMS off. Verify
+  actual monitor sleep with the standby indicator and power consumption with
+  a meter.
+- Disconnecting the client kept the desktop available for resume. Stopping
+  the idle Sunshine process ran the undo command and restored the physical
+  2560×1440 at 59.95 Hz output. Decky restarted Sunshine.
+- A 4K120 request failed the pixel clock check with the
+  physical screen still active.
+
+Two more launches used an isolated instance of the installed Sunshine Flatpak
+with the same display hooks and a Moonlight client on host loopback. Each
+run started on the physical display, switched to 4K60 and ended with
+Moonlight **Quit**. The saved 4K mode applied on both launches.
+
+| Requested mode | Decoded HEVC video | Received frames in ~9 s | Mean arrival rate | Undo to physical output |
+|---|---|---:|---:|---:|
+| SDR | 3840×2160 Main, 8-bit, BT.709 | 539 | 60.18 fps | 0.66 s |
+| HDR | 3840×2160 Main 10, 10-bit, BT.2020 / PQ | 538 | 60.09 fps | 0.65 s |
+
+The arrival rate uses the first and last Moonlight receive timestamps.
+FFmpeg decoded both streams via VAAPI. Every sixth frame was sampled for
+luminance and frame differences, yielding 90 samples per run. Both showed
+visible content and changes. Check network performance and presentation
+timing on the remote client itself.
+
 ## A. Fresh install
 1. In Desktop Mode run `sudo ./svd probe` from the checkout. Record the
    physical output and the candidate ports. Record
    `flatpak info --system --show-commit dev.lizardbyte.app.Sunshine` and
    `flatpak mask --system` before setup.
-2. Run `./svd install --dry-run`, then `bash install-virtual-display-stack.sh`.
+2. Quit any running app in Moonlight. Run `./svd install --dry-run`, then
+   `bash install-virtual-display-stack.sh`.
 3. Run `sudo ~/.local/bin/svd status`. Expect active services and a FIFO.
 4. Check for a single preparation pair with
    `sudo grep global_prep_cmd /root/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf`.
@@ -23,15 +62,28 @@ Keep a local terminal or SSH session available for recovery.
        sudo ~/.local/bin/svd status
        sudo journalctl -b -u sunshineVD -u vd-watcher -n 60
 
-3. Look for `3840x2160@60 Hz, active` on the `display` line of `svd status`.
-   Compare the connector ID on that line with the **post-switch**
-   `Found connector ID` in `sudo journalctl -b _COMM=sunshine`. Check
-   Moonlight's incoming video size and frame rate. A correct modeset plus a
-   black picture requires checking the KMS framebuffer and encoder logs.
+3. Check the scanout and application modes separately. For example,
+
+       display      card0-HDMI-A-1 (ID 690), 3840x2160@60 Hz, active
+       Xwayland :0  3840x2160
+       Xwayland :1  3840x2160
+
+   Compare the ID for your host with the **post-switch** `Found connector ID`
+   in `sudo journalctl -b _COMM=sunshine`. Check Moonlight's incoming video
+   size and frame rate. Look for repeated `Couldn't get drm fb` warnings if
+   the video stays black.
+
+   In Game Mode, if the Steam UI (`:0`) settles at 1080p, open **Settings →
+   Display**, disable **Automatically Set Resolution** and choose 3840×2160
+   at 60 Hz for the virtual monitor. Check the saved mode in
+   `~/.config/gamescope/modes.cfg`. Set **Maximum Game Resolution** to
+   **Native**. Start a game, then check its own settings. An idle game
+   Xwayland server (`:1`) can still show the last game's mode.
 4. Quit the application from Moonlight. Verify the physical output returns,
    `svd status` shows `idle` under sudo and `/run/svd/display.json` disappears.
-   Repeat the connection, then test
-   HDR with a compatible client and check Sunshine's color and encoder logs.
+   Repeat the connection to confirm that the virtual monitor's 4K mode was
+   saved. Test HDR with a compatible client and check Sunshine's color and
+   encoder logs.
 5. To return to physical streaming after an unsuccessful test, run
    `sudo ~/.local/bin/svd disable`. Inspect the service log if restoration
    needs another attempt. Run `sudo ~/.local/bin/svd enable` to try again.
