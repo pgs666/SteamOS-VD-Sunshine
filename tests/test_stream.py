@@ -19,6 +19,14 @@ def test_missing_watcher_aborts_and_cleans_up_request(tmp_path):
     assert not list(tmp_path.glob("vd.*"))
 
 
+def test_physical_launch_bypasses_the_virtual_stack(tmp_path):
+    hook = tmp_path / "vd-connect.sh"
+    shutil.copy(PAYLOAD / hook.name, hook)
+    (tmp_path / "svd-stream.conf").write_text("virtual=disabled\n")
+    subprocess.run(["sh", hook], check=True, timeout=2)
+    assert not list(tmp_path.glob("vd.*"))
+
+
 @pytest.mark.parametrize("hdr,fail", [("true", False), ("false", False), ("false", True)])
 def test_sunshine_handshake(tmp_path, hdr, fail):
     """Use the real hook and watcher with a controllable display command."""
@@ -47,6 +55,16 @@ def test_sunshine_handshake(tmp_path, hdr, fail):
             subprocess.run(["sh", hook], env=env, timeout=8, check=True)
             assert (tmp_path / "events").read_text().splitlines() == [
                 events[0], "--disconnect", events[0],
+            ]
+            # The switch affects the next launch, never the pending undo.
+            preferences = tmp_path / "svd-stream.conf"
+            preferences.write_text("virtual=disabled\n")
+            subprocess.run(["sh", hook, "--disconnect"], env=env, timeout=6, check=True)
+            subprocess.run(["sh", hook], env=env, timeout=2, check=True)
+            preferences.write_text("virtual=enabled\ntiming=2560x1440@120\nhdr=hdr\n")
+            subprocess.run(["sh", hook], env=env, timeout=6, check=True)
+            assert (tmp_path / "events").read_text().splitlines()[3:] == [
+                "--disconnect", "--connect --width 2560 --height 1440 --refresh-rate 120 --hdr",
             ]
         assert not list(tmp_path.glob("vd.*"))
     finally:

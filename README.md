@@ -52,6 +52,36 @@ In Game Mode, start Sunshine in Decky or toggle it off and on to reload the
 configuration. Pair Moonlight if needed. Start with 3840×2160 at 60 Hz in SDR
 and automatic KMS output selection.
 
+### Game Mode control panel
+
+The optional [Decky control panel](decky/README.md) upgrades the existing
+**Decky Sunshine** entry. It includes a per-launch virtual display switch,
+fixed and client-selected display modes, video, network, audio and input
+settings, Moonlight pairing, application shortcuts and diagnostics. Its
+interface is in Simplified Chinese.
+
+Build the panel on a development machine with Node 22, npm and Python 3.
+
+    npm ci --prefix decky
+    npm run build --prefix decky
+
+Copy `decky/install.sh` and `decky/build/Decky Sunshine.zip` to the SteamOS
+host. In the folder containing both files, run the installer between streams.
+
+    sudo bash install.sh "Decky Sunshine.zip"
+
+The installer backs up the original plugin and both hook files outside the
+plugin directory, installs the panel and restarts Decky Loader. In Game Mode,
+open **Quick Access → Decky → Decky Sunshine**. The virtual display switch
+applies when a Moonlight application starts. To use the new setting after
+a disconnect, quit the running app before launching it again.
+
+To restore the previous plugin and hooks, use the directory printed by
+the installer as `backup`. It contains a copy of the restore script.
+
+    backup=/home/deck/homebrew/backups/sunshine-panel-YYYYMMDD-HHMMSS.XXXXXXXX
+    sudo bash "$backup/install.sh" --restore "$backup"
+
 ### Check the Steam and game resolutions
 
 While connected, run `sudo ~/.local/bin/svd status`. Steam can choose a 1080p
@@ -163,7 +193,7 @@ nothing new, but it is not a privilege boundary between `deck` and root.
 
 - Tests need [`bats-core`](https://github.com/bats-core/bats-core), `python3` and `pytest`.
 - `bats tests/*.bats` and `python3 -m pytest -q`
-- `shellcheck -x svd lib/*.sh payload/*.sh bootstrap.sh`
+- `shellcheck -x svd lib/*.sh payload/*.sh bootstrap.sh decky/install.sh`
 
 CI runs the tests and shellcheck on every push and pull request.
 

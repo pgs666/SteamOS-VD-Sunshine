@@ -50,6 +50,39 @@ kernel logged non-fatal PCIe `UnsupReq` events on the bridge to the GPU's
 audio function. The physical screen came back both times. The kernel logged
 no `xe` GPU timeout during streaming.
 
+## Decky control panel (2026-12-27)
+
+The Game Mode panel `2026.12.27-panel.1` replaced the existing Decky Sunshine
+slot on Decky Loader `v4.0.1-pre1`. The original plugin and both SVD hooks
+were backed up. A failed first load exercised automatic rollback. The loader's
+embedded Python lacks `xml.etree`, so the panel reads only the two fixed
+server status fields. The final package loaded with its frontend handshake
+and all required Steam controls present.
+
+- The installed files matched all 13 archive entries. The loader served the
+  same JavaScript bundle as the build. Sunshine, Steam and Gamescope kept
+  their process IDs. The final upgrade preserved the checksums of the
+  Sunshine configuration, application list, pairing state and Decky settings.
+- The running 4K60 session showed HEVC VAAPI, 10-bit HDR, KMS capture on
+  the active HDMI connector, both Gamescope Xwayland displays at 3840×2160
+  and physical DisplayPort DPMS off. The panel reported the existing
+  out-of-range FEC setting. It enumerated 42 settings and five audio sinks.
+- The installed backend read the live app list, client list, pairing queue,
+  Web login status and physical LAN address with a tunnel active. Network
+  byte counters, GPU temperatures, clocks, fan speed and energy counters
+  were available. A JSON export was checked for permissions and filtering.
+- All 17 fixed presets passed EDID checks in SDR and HDR on both HDMI and DP.
+  The validator rejected 4K120. An isolated copy of the configuration and a
+  separate FIFO exercised the installed panel writer, actual Flatpak shell,
+  connect hook and host watcher. The display command was recorded so these
+  tests could run during the live stream. The cases covered physical
+  bypass, forced 4K60 HDR, undo after a preference change and following a
+  1080p90 SDR client. Saving and restoring settings used a separate test file.
+- A local 1280×800 browser harness exercised the packaged JavaScript with
+  simulated Decky controls across all six sections. Real gamepad navigation,
+  client revocation, service stops and hardware load tests require a separate
+  interactive or idle session.
+
 ## A. Fresh install
 1. In Desktop Mode run `sudo ./svd probe` from the checkout. Record the
    physical output and the candidate ports. Record

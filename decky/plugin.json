@@ -1,0 +1,17 @@
+{
+  "name": "Decky Sunshine",
+  "author": "pgs666, s0t7x",
+  "flags": [
+    "root"
+  ],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "streaming",
+      "moonlight",
+      "sunshine",
+      "display"
+    ],
+    "description": "Sunshine control panel for SteamOS, with virtual displays and diagnostics."
+  }
+}

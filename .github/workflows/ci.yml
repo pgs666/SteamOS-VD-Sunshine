@@ -12,4 +12,8 @@ jobs:
       - name: Python tests
         run: python3 -m pytest -q
       - name: Shellcheck
-        run: shellcheck -x svd lib/*.sh payload/*.sh bootstrap.sh
+        run: shellcheck -x svd lib/*.sh payload/*.sh bootstrap.sh decky/install.sh
+      - name: Install Decky build dependencies
+        run: npm ci --prefix decky
+      - name: Type-check control panel
+        run: npm run typecheck --prefix decky
