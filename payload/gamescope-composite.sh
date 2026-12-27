@@ -7,7 +7,7 @@
 # comes out over-saturated (and, for smaller buffers, squeezed/garbled). Game
 # Mode ignores --force-composition and gamescopectl; the GAMESCOPE_COMPOSITE_FORCE
 # root-window atom on its XWayland display (:0) works. Same approach as newer
-# Decky Sunshine builds. vd-watcher turns it on per stream and off afterwards.
+# Decky Sunshine builds. The display daemon toggles it with the virtual output.
 
 XPROP="${SVD_XPROP:-xprop}"
 case "${1:-}" in

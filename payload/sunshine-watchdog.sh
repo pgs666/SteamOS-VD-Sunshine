@@ -11,7 +11,10 @@
 # 20 s), so where the plugin recovers by itself we never act. LIMIT restarts
 # per WINDOW stop a crash loop from reloading Decky forever.
 
-SETTINGS="${SVD_DECKY_SETTINGS:-/home/deck/homebrew/settings/decky-sunshine/decky-sunshine.json}"
+SETTINGS="${SVD_DECKY_SETTINGS:-/home/deck/homebrew/settings/Decky Sunshine/decky-sunshine.json}"
+if [ -z "${SVD_DECKY_SETTINGS:-}" ] && [ ! -f "$SETTINGS" ]; then
+  SETTINGS=/home/deck/homebrew/settings/decky-sunshine/decky-sunshine.json
+fi
 RUNNING_CMD="${SVD_WD_RUNNING_CMD:-pgrep -x sunshine}"
 RESTART_CMD="${SVD_WD_RESTART_CMD:-systemctl restart plugin_loader}"
 INTERVAL="${SVD_WD_INTERVAL:-15}"

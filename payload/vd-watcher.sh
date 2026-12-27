@@ -1,22 +1,29 @@
 #!/bin/bash
-FIFO=/root/.var/app/dev.lizardbyte.app.Sunshine/config/trigger.fifo
-VD=/home/deck/sunshine_virt_display/vdctl.sh
-COMPOSITE=/home/deck/sunshine_virt_display/gamescope-composite.sh
-READY=/root/.var/app/dev.lizardbyte.app.Sunshine/config/vd.ready
-while true; do
-  if read -r line < "$FIFO"; then
-    IFS=',' read -r cmd w h fps <<< "$line"
-    case "$cmd" in
-      connect)
-        [[ "$w$h$fps" =~ ^[0-9]+$ ]] && {
-          "$VD" --connect --width "$w" --height "$h" --refresh-rate "$fps"
-          # no direct scanout while streaming: KMS capture misses its colour pipeline
-          "$COMPOSITE" on || true
-          touch "$READY"
-        } ;;
-      disconnect)
-        "$COMPOSITE" off || true
-        "$VD" --disconnect ;;
-    esac
-  fi
+set -u
+cd "${SVD_CONFIG_DIR:-/root/.var/app/dev.lizardbyte.app.Sunshine/config}" || exit 1
+VD_DIR=${SVD_VD_DIR:-/home/deck/sunshine_virt_display}
+VD=$VD_DIR/vdctl.sh
+
+# A persistent reader keeps disconnects sent during a modeset queued.
+[[ -p trigger.fifo ]] || exit 1
+exec 3<>trigger.fifo
+while IFS=, read -r cmd w h fps hdr request <&3; do
+  case "$cmd" in
+    connect)
+      [[ "$request" =~ ^vd\.[A-Za-z0-9]{8}$ && -d "$request" ]] || continue
+      [[ "$w" =~ ^[1-9][0-9]{0,3}$ && "$h" =~ ^[1-9][0-9]{0,3}$ && "$fps" =~ ^[1-9][0-9]{0,2}$ ]] || {
+        touch "$request/failed"
+        continue
+      }
+      args=(--connect --width "$w" --height "$h" --refresh-rate "$fps")
+      if [[ "$hdr" == true ]]; then args+=(--hdr); fi
+      if "$VD" "${args[@]}"; then
+        # Sunshine may have gone away during the modeset.
+        touch "$request/ready" || "$VD" --disconnect
+      else
+        "$VD" --disconnect
+        touch "$request/failed"
+      fi ;;
+    disconnect) "$VD" --disconnect ;;
+  esac
 done

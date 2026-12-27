@@ -11,6 +11,7 @@ Commands:
   install         Full first-time setup (prereqs -> stack -> config -> auto-heal)
   repair          Re-apply the full stack idempotently
   status          Report health of each component
+  probe           Inspect DRM outputs and eligible virtual connectors (read-only)
   check-prereqs   Detect Decky Loader + Decky Sunshine and guide if missing
   disable         Switch the stack off (keeps it installed; auto-heal paused)
   enable          Switch it back on (runs repair)
@@ -45,8 +46,8 @@ do_status() {
     printf '  %-12s %s\n' "$s" "$(systemctl is-active "$s" 2>/dev/null || echo inactive)"
   done
   printf '  %-12s %s\n' svd-heal "$(systemctl is-enabled svd-heal 2>/dev/null || echo missing)"
-  if flatpak info dev.lizardbyte.app.Sunshine >/dev/null 2>&1; then
-    echo "  flatpak      installed $(flatpak info dev.lizardbyte.app.Sunshine | awk '/Version:/{print $2}')"
+  if flatpak info --system "$SUNSHINE_APP" >/dev/null 2>&1; then
+    echo "  flatpak      installed $(LC_ALL=C flatpak info --system "$SUNSHINE_APP" | awk '/Version:/{print $2}')"
   else
     echo "  flatpak      missing"
   fi
@@ -57,6 +58,9 @@ do_status() {
   elif sudo -n test -p "$fifo" 2>/dev/null; then echo "  fifo         present"
   else echo "  fifo         unknown (run: sudo svd status)"
   fi
+  if [ -f "$VD_DIR/svd_display.py" ] && [ "$(id -u)" -eq 0 ]; then
+    python3 "$VD_DIR/svd_display.py" --status
+  fi
 }
 
 print_checklist() {
@@ -64,8 +68,8 @@ print_checklist() {
 
 ============================================================
 Install complete. Two one-time steps remain (Game Mode):
-  1. Decky (plug icon) -> Sunshine plugin -> toggle ON.
-  2. Pair Moonlight: enter the PIN via the plugin's PIN field.
+  1. Start Sunshine from Decky. If already active, toggle it off and on.
+  2. Pair Moonlight if needed. Try 3840x2160 at 60 Hz in SDR first.
 The Command Preparations were configured for you automatically.
 See docs/VERIFICATION.md to confirm a good connect.
 ============================================================
@@ -75,8 +79,9 @@ EOF
 case "$CMD" in
   help|-h|--help) usage ;;
   status) do_status ;;
+  probe) python3 "$HERE/payload/svd_display.py" ;;
   check-prereqs) check_prereqs ;;
-  install) check_prereqs || exit 1; rm -f "$DISABLED_FLAG"; do_repair; print_checklist ;;
+  install) check_prereqs || exit 1; require_root; run rm -f "$DISABLED_FLAG"; do_repair; print_checklist ;;
   repair)
     if svd_is_disabled; then echo "svd is disabled; run: svd enable" >&2; exit 1; fi
     do_repair ;;

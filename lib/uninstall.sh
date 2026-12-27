@@ -5,6 +5,7 @@ uninstall_apply() {
   local purge="$1"
   require_root
   log "Uninstalling svd stack"
+  config_remove "$HERE"
   run systemctl disable --now svd-heal svd-watchdog sunshineVD vd-watcher 2>/dev/null || true
   run rm -f /etc/systemd/system/sunshineVD.service /etc/systemd/system/vd-watcher.service /etc/systemd/system/svd-watchdog.service /etc/systemd/system/svd-heal.service
   run rm -f /etc/sudoers.d/zz-svd-heal /etc/sudoers.d/svd-heal
@@ -14,8 +15,9 @@ uninstall_apply() {
   run rm -rf /home/deck/sunshine_virt_display
   if [ "$purge" = "1" ]; then
     log "Purging Sunshine flatpak"
-    run flatpak mask --remove dev.lizardbyte.app.Sunshine || true
-    run flatpak uninstall -y dev.lizardbyte.app.Sunshine || true
+    run flatpak uninstall --system -y dev.lizardbyte.app.Sunshine || true
+  else
+    restart_sunshine_if_running
   fi
   log "Uninstall complete. (Decky + Decky Sunshine left untouched.)"
 }

@@ -29,9 +29,15 @@ def _fake_upstream(root: Path) -> None:
         from pathlib import Path
         sys.path.insert(0, str(Path(__file__).parent.parent.parent))
         from src import display
+        import svd_display
         import logging
         log = logging.getLogger("fake")
         EVENTS = []
+        def _watch_sunshine_pid(pid):
+            pass
+        def _handle_command(args):
+            assert args == ["--connect"]
+            display.connect(3840, 2160, 60)
         def _acquire_inhibitor():
             EVENTS.append("upstream_inhibitor"); return 3
         def _on_sleep(going_to_sleep):
@@ -46,13 +52,23 @@ def _fake_upstream(root: Path) -> None:
             ok, mode = display.wait_for_output_ready("card0", "DP-1", 0, 0, timeout=1.0)
             print("REAL_CALLS=" + ",".join(c[0] for c in display.CALLS))
             print("READY=%s %s" % (ok, mode))
+            if (svd_display.RUNTIME / "gamescope-composite.sh").exists():
+                def connect(card, w, h, hz, hdr):
+                    assert (card, w, h, hz, hdr) == ("card0", 3840, 2160, 60, True)
+                    svd_display.STATE.touch()
+                    return True
+                svd_display.select_card = lambda device: "card0"
+                svd_display.connect = connect
+                svd_display.restore = lambda: svd_display.STATE.unlink(missing_ok=True)
+                _handle_command(["--connect", "--hdr"])
+                display.disconnect()  # Sunshine PID exited without a FIFO undo
     """))
 
 
 def _run(tmp_path: Path) -> str:
     _fake_upstream(tmp_path)
     pokes = tmp_path / "pokes"
-    env = dict(os.environ, SVD_VD_DIR=str(tmp_path),
+    env = dict(os.environ, SVD_VD_DIR=str(tmp_path), RUNTIME_DIRECTORY=str(tmp_path),
                SVD_POKE_CMD=f"sh -c 'echo x >> {pokes}'")
     out = subprocess.run([sys.executable, str(LAUNCHER)], env=env,
                          capture_output=True, text=True, check=True).stdout
@@ -77,3 +93,12 @@ def test_sleep_handling_and_inhibitor_are_disabled(tmp_path):
     events = out.split("EVENTS=")[1].splitlines()[0]
     assert "upstream_sleep" not in events
     assert "upstream_inhibitor" not in events
+
+
+def test_daemon_releases_composition_on_sunshine_exit(tmp_path):
+    script = tmp_path / "gamescope-composite.sh"
+    script.write_text('#!/bin/sh\necho "$1" >> "$RUNTIME_DIRECTORY/composite"\n')
+    script.chmod(0o755)
+    _run(tmp_path)
+    assert (tmp_path / "composite").read_text().splitlines() == ["on", "off"]
+    assert not (tmp_path / "display.json").exists()

@@ -3,7 +3,7 @@
 
 APPCFG=/root/.var/app/dev.lizardbyte.app.Sunshine/config
 DO_CMD='sh /root/.var/app/dev.lizardbyte.app.Sunshine/config/vd-connect.sh'
-UNDO_CMD='sh -c "echo disconnect > /root/.var/app/dev.lizardbyte.app.Sunshine/config/trigger.fifo"'
+UNDO_CMD="$DO_CMD --disconnect"
 
 config_apply() {
   local here="$1"   # repo/deploy root containing payload/ and helpers/
@@ -16,6 +16,9 @@ config_apply() {
   if [ "$DRY_RUN" = "1" ]; then
     echo "DRY-RUN would merge global_prep_cmd + system_tray=disabled into $conf"
     return 0
+  fi
+  if [ -f "$conf" ] && [ ! -e "$conf.before-svd" ]; then
+    cp -p "$conf" "$conf.before-svd"
   fi
   # system_tray=disabled: Sunshine's Qt tray aborts (SIGABRT) when it can't reach a
   # display, which is always the case for root Sunshine under the Decky plugin.

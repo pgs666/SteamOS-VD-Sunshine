@@ -20,14 +20,13 @@ restart_sunshine_if_running() {
 disable_apply() {
   require_root
   log "Disabling svd (virtual display, watchdog, auto-heal)"
+  # Keep the watcher available if a configuration error prevents removal.
+  config_remove "$HERE"
   # Stopping sunshineVD makes the daemon drop the virtual display and hand
   # the physical monitor back to gamescope.
   run systemctl disable --now "${SVD_UNITS[@]}" || true
   # give gamescope its direct scanout back if a stream had forced composition
   run "$VD_DIR/gamescope-composite.sh" off 2>/dev/null || true
-  # Without vd-watcher nothing reads the FIFO, so our connect command would
-  # block every stream start: take it out of Sunshine's config.
-  config_remove "$HERE"
   restart_sunshine_if_running
   if [ "$DRY_RUN" = "1" ]; then echo "DRY-RUN would create $DISABLED_FLAG"; return 0; fi
   touch "$DISABLED_FLAG"

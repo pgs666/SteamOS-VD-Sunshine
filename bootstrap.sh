@@ -1,21 +1,34 @@
 #!/bin/bash
 set -euo pipefail
-REPO="${SVD_REPO:-joonashamunen/SteamOS-VD-Sunshine}"
+REPO="${SVD_REPO:-pgs666/SteamOS-VD-Sunshine}"
 REF="${SVD_REF:-main}"
 DEST=/home/deck/.local/share/svd
 BIN=/home/deck/.local/bin
 
-echo "==> Downloading svd ($REPO@$REF)"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-curl -fsSL "https://github.com/$REPO/archive/$REF.tar.gz" -o "$tmp/svd.tar.gz"
+if [ -n "${SVD_SOURCE:-}" ]; then
+  src="$SVD_SOURCE"
+else
+  echo "==> Downloading svd ($REPO@$REF)"
+  tmp="$(mktemp -d /home/deck/.svd-bootstrap.XXXXXXXX)"
+  trap 'rm -rf "$tmp"' EXIT
+  curl -fsSL "https://github.com/$REPO/archive/$REF.tar.gz" -o "$tmp/svd.tar.gz"
+  mkdir "$tmp/src"
+  tar -xzf "$tmp/svd.tar.gz" -C "$tmp/src" --strip-components=1
+  src="$tmp/src"
+fi
+for arg in "$@"; do
+  if [ "$arg" = --dry-run ]; then
+    "$src/svd" install "$@"
+    exit
+  fi
+done
 mkdir -p "$DEST" "$BIN"
-tar -xzf "$tmp/svd.tar.gz" -C "$tmp"
-src="$(find "$tmp" -maxdepth 1 -type d -name 'SteamOS-VD-Sunshine-*')"
-cp -a "$src/." "$DEST/"
+if [ ! "$src" -ef "$DEST" ]; then
+  cp -a "$src"/{svd,lib,payload,helpers} "$DEST/"
+fi
 ln -sf "$DEST/svd" "$BIN/svd"
-chown -R deck:deck "$DEST" "$BIN"
+if [ "$(id -u)" = 0 ]; then chown -R deck:deck "$DEST" "$BIN/svd"; fi
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "NOTE: add $BIN to PATH";; esac
 
 echo "==> Running installer (sudo)"
-sudo "$DEST/svd" install
+sudo "$DEST/svd" install "$@"

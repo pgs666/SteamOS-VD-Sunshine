@@ -3,33 +3,33 @@
 
 VD_DIR=/home/deck/sunshine_virt_display
 APPCFG=/root/.var/app/dev.lizardbyte.app.Sunshine/config
-VD_REF=v2.0.0   # upstream v2 daemon (socket /tmp/sunshineVD.sock); known-good on device
-# Sunshine 2026.516.143833. Newer builds (2026.914) fail KMS capture of the
-# virtual display ("Couldn't get drm fb for plane: Permission denied") -> black
-# stream. Pin this commit and mask the app so flatpak auto-updates can't move it.
+VD_REF=v2.0.0
 SUNSHINE_APP=dev.lizardbyte.app.Sunshine
-SUNSHINE_COMMIT=62e90ef28d2c760d77e85233e1c5754c29f56e430b726947cdd79867915901e2
 FIFO=$APPCFG/trigger.fifo
+
+ensure_sunshine() {
+  if flatpak info --system "$SUNSHINE_APP" >/dev/null 2>&1; then
+    log "  using the installed system Sunshine Flatpak"
+    return 0
+  fi
+  run flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  run flatpak install --system -y flathub "$SUNSHINE_APP"
+}
 
 stack_apply() {
   local here="$1"
   require_root
 
   log "[1/6] Sunshine flatpak (root/system)"
-  run flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-  if ! flatpak info "$SUNSHINE_APP" >/dev/null 2>&1; then
-    run flatpak install -y flathub "$SUNSHINE_APP"
-  fi
-  if [ "$(flatpak info --show-commit "$SUNSHINE_APP" 2>/dev/null)" != "$SUNSHINE_COMMIT" ]; then
-    log "  pinning Sunshine to known-good commit ${SUNSHINE_COMMIT:0:12}"
-    run flatpak update -y --commit="$SUNSHINE_COMMIT" "$SUNSHINE_APP"
-  fi
-  flatpak mask 2>/dev/null | grep -qx "$SUNSHINE_APP" || run flatpak mask "$SUNSHINE_APP"
+  ensure_sunshine
   run mkdir -p "$APPCFG"
 
   log "[2/6] sunshine_virt_display daemon"
   if [ ! -d "$VD_DIR/.git" ]; then
     run sudo -u deck git clone --branch "$VD_REF" --depth 1 https://github.com/frostplexx/sunshine_virt_display "$VD_DIR"
+  fi
+  if [ "$DRY_RUN" != "1" ] && [ ! -f "$VD_DIR/src/daemon/daemon.py" ]; then
+    die "Missing daemon source. Check $VD_DIR before running repair."
   fi
 
   log "[3/6] Vendor jeepney into $VD_DIR/deps"
@@ -50,6 +50,7 @@ stack_apply() {
   run install -m 0755 -o deck -g deck "$here/payload/vdctl.sh" "$VD_DIR/vdctl.sh"
   run install -m 0755 -o deck -g deck "$here/payload/vd-watcher.sh" "$VD_DIR/vd-watcher.sh"
   run install -m 0755 -o deck -g deck "$here/payload/vd-daemon.py" "$VD_DIR/vd-daemon.py"
+  run install -m 0644 -o deck -g deck "$here/payload/svd_display.py" "$VD_DIR/svd_display.py"
   run install -m 0755 -o deck -g deck "$here/payload/sunshine-watchdog.sh" "$VD_DIR/sunshine-watchdog.sh"
   run install -m 0755 -o deck -g deck "$here/payload/gamescope-composite.sh" "$VD_DIR/gamescope-composite.sh"
 
@@ -61,6 +62,15 @@ stack_apply() {
   run systemctl enable sunshineVD vd-watcher svd-watchdog
   # restart, not just start: repair must pick up changed units/payload
   run systemctl restart sunshineVD vd-watcher svd-watchdog
+  if [ "$DRY_RUN" != "1" ]; then
+    for _ in {1..50}; do
+      if [ -S /run/svd/sunshineVD.sock ] && systemctl is-active --quiet sunshineVD; then
+        return 0
+      fi
+      sleep 0.2
+    done
+    die "Virtual display daemon failed to start. See journalctl -u sunshineVD -b."
+  fi
 }
 
 _write_units() {
@@ -75,14 +85,20 @@ Requires=dbus.service
 Type=simple
 User=root
 Group=root
+RuntimeDirectory=svd
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+EnvironmentFile=-/etc/svd.conf
 Environment=PYTHONPATH=$VD_DIR/deps
 Environment=PYTHONUNBUFFERED=1
 # vd-daemon.py runs upstream's daemon with its DRM-master theft neutralised
 # (gamescope aborts when its master is stolen); see payload/vd-daemon.py.
 ExecStart=/usr/bin/python3 $VD_DIR/vd-daemon.py
+ExecStopPost=/usr/bin/python3 $VD_DIR/svd_display.py --restore
+ExecStopPost=-$VD_DIR/gamescope-composite.sh off
 Restart=always
 RestartSec=3
-TimeoutStopSec=10
+TimeoutStopSec=25
 
 [Install]
 WantedBy=multi-user.target

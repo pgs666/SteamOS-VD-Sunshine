@@ -1,49 +1,68 @@
-# SteamOS VD + Sunshine (`svd`)
+# SteamOS VD + Sunshine for Intel Arc
 
-Stream SteamOS **Game Mode** to Moonlight at your **client's native resolution**,
-with no dummy plug. When a Moonlight client connects, `svd` gives Game Mode a
-virtual display at the resolution and refresh rate the client asks for, and
-switches back to your real monitor when the stream ends.
+This fork of [SteamOS-VD-Sunshine](https://github.com/joonashamunen/SteamOS-VD-Sunshine)
+targets **3840×2160 at 60 Hz** on SteamOS Game Mode with Intel Arc and Decky
+Sunshine. It keeps the system Sunshine Flatpak and its update policy during
+installation, repair and automatic recovery. A fresh installation uses Flathub.
 
-`svd` installs and maintains the whole stack in one command, writes Sunshine's
-config for you, and repairs itself after SteamOS updates.
+When Moonlight starts an app, `svd` advertises the requested mode on an unused
+connector. It withdraws the physical display signal so the monitor can enter
+standby. Quitting the app in Moonlight restores the previous connector settings.
 
-## Status
+## Validation status
 
-Working on real hardware, verified end to end on a SteamOS desktop PC (AMD
-RX 9060 XT) on SteamOS 20260922.1 (stable) and 20260925.101 (beta):
-
-- streaming at the client's resolution, with picture and sound;
-- connecting and disconnecting without restarting Game Mode (a running game survives);
-- host sleep and client sleep mid-stream, with the session resuming after wake;
-- automatic recovery if Sunshine crashes;
-- automatic repair after a SteamOS update, and after switching channels back.
-
-Not yet tested on a Steam Deck itself. See [docs/VERIFICATION.md](docs/VERIFICATION.md).
+**Experimental.** Read-only checks on an Arc B580 running SteamOS 3.10.3 with
+Sunshine 2026.914.233613 confirmed the active physical mode and available EDID
+controls. HDMI and DisplayPort EDIDs pass `edid-decode --check` at 4K60 in SDR
+and HDR. Simulated display switching exercises the real daemon and hooks.
+Live 4K capture, HDR, energy use and monitor wake still require hardware testing.
+The upstream author's hardware results apply to their AMD build.
+See [the verification guide](docs/VERIFICATION.md).
 
 ## Requirements
 
-- SteamOS with an AMD GPU
+- SteamOS with Gamescope, a DRM GPU and a spare HDMI or DP connector supporting
+  debugfs EDID overrides. Intel `xe` tries HDMI first. Other drivers try DP first.
 - [Decky Loader](https://decky.xyz) and the **Decky Sunshine** plugin
   (Decky store → "Sunshine"); the installer checks for both
 - A sudo password set for the `deck` user (`passwd` in Konsole)
 
 ## Install
 
-In Desktop Mode, open Konsole and run:
+In Desktop Mode, run the read-only checks from a local checkout as `deck`.
 
-    curl -fsSL https://raw.githubusercontent.com/joonashamunen/SteamOS-VD-Sunshine/main/bootstrap.sh | bash
+    git clone https://github.com/pgs666/SteamOS-VD-Sunshine.git
+    cd SteamOS-VD-Sunshine
+    sudo ./svd probe
+    ./svd install --dry-run
 
-Then, in Game Mode:
+After ending active streams, install from that checkout.
 
-1. Decky (plug icon) → Sunshine → switch it **on**.
-2. Open Sunshine's web UI at `https://<host-ip>:47990`, and **set your own
-   username and password**. Don't keep the defaults: anyone on your network
-   could pair with your machine.
-3. Pair Moonlight with the PIN (web UI PIN tab, or the plugin's PIN field).
+    bash install-virtual-display-stack.sh
 
-Everything else, including Sunshine's connect/disconnect commands, is
-configured automatically.
+Alternatively, bootstrap the current fork directly.
+
+    curl -fsSL https://raw.githubusercontent.com/pgs666/SteamOS-VD-Sunshine/main/bootstrap.sh | bash
+
+In Game Mode, start Sunshine in Decky or toggle it off and on to reload the
+configuration. Pair Moonlight if needed. Start with 3840×2160 at 60 Hz in SDR
+and automatic KMS output selection. Launch the game after connecting and select
+3840×2160 in the game as well.
+
+The installer saves the original `sunshine.conf` as `sunshine.conf.before-svd`
+on the first edit of an existing configuration. A previous Flatpak mask requires
+manual review with `flatpak mask --system`.
+
+### Optional connector selection
+
+To restrict the daemon to a particular unused port, put values from the probe
+in `/etc/svd.conf` and restart `sunshineVD` between sessions. For example,
+
+    SVD_CARD=card0
+    SVD_PORT=HDMI-A-1
+
+The probe also accepts these variables on the command line, e.g.
+`sudo env SVD_CARD=card0 SVD_PORT=HDMI-A-1 ./svd probe`.
 
 ## Usage
 
@@ -54,8 +73,9 @@ svd <command> [--dry-run]
 | Command | What it does |
 |---|---|
 | `install` | First-time setup: prerequisites → stack → Sunshine config → auto-heal |
-| `repair` | Re-apply everything (safe to run any time; restarts the services) |
-| `status` | Health of each component (`sudo svd status` for the full picture) |
+| `repair` | Re-apply the stack and restart the services between streams |
+| `status` | Check services and Sunshine. Run `sudo ~/.local/bin/svd status` for the active connector ID and live scanout timing |
+| `probe` | Show the DRM card, physical outputs and eligible virtual ports (read-only) |
 | `check-prereqs` | Check for Decky Loader + Decky Sunshine |
 | `disable` | Switch everything off without uninstalling: virtual display, watchdog, auto-heal, and Sunshine's connect/disconnect commands. Sunshine then streams the physical display |
 | `enable` | Switch it back on (runs `repair`) |
@@ -74,14 +94,15 @@ search `~/.local/bin`, so use `sudo ~/.local/bin/svd <command>`.
   connect command asks for a virtual display and the undo command releases it.
 - **`sunshineVD`** runs the
   [frostplexx/sunshine_virt_display](https://github.com/frostplexx/sunshine_virt_display)
-  v2 daemon, which creates the display with an EDID override on a free
-  connector. `svd` launches it through `vd-daemon.py`, which stops it from taking
-  DRM master away from gamescope (that crashes Game Mode) and keeps the virtual
-  display through sleep. gamescope moves between outputs by itself.
+  v2.0.0 daemon through `vd-daemon.py`. The display backend saves a recovery
+  record in `/run/svd`, checks the advertised mode and uses hotplug events to
+  let Gamescope perform the switch. The live CRTC timing and the state of the
+  previous outputs determine readiness. The daemon sets Gamescope's
+  `GAMESCOPE_COMPOSITE_FORCE` atom for the stream so KMS capture includes
+  colour conversion. It restores the physical outputs on a failed switch,
+  application quit, Sunshine process exit or service stop.
 - **`vd-watcher`** bridges the sandboxed Sunshine to the daemon through a FIFO.
-  While a stream runs it also sets gamescope's `GAMESCOPE_COMPOSITE_FORCE` atom:
-  in direct scanout (cursor hidden, gamepad input) Sunshine's KMS capture misses
-  gamescope's colour conversion and the stream turns over-saturated.
+  Each launch waits for its own result before Sunshine begins streaming.
 - **`svd-watchdog`** restarts Sunshine (through Decky, so the plugin stays in
   charge) if it crashes while the plugin's toggle is on.
 - **`svd-heal`** runs at boot as root. When the SteamOS build changed, it re-runs
@@ -89,9 +110,16 @@ search `~/.local/bin`, so use `sudo ~/.local/bin/svd <command>`.
 
 ## Known limitations
 
-- **Sunshine is pinned to 2026.516.143833** and flatpak-masked. Version 2026.914
-  can't capture the virtual display (black stream), and its tray crashes under
-  the Decky plugin.
+- Upstream reported a black stream with Sunshine 2026.914 on AMD. Check the
+  Sunshine KMS logs separately from the virtual output state. The first
+  encoder probe can run before Sunshine launches the preparation command.
+  Keep an active physical display for the initial connection.
+- The EDID timing limit excludes 4K120. The hook rejects unsupported modes.
+  HDR requests include HDR metadata in the EDID. Check the stream's colour
+  depth separately, as 4K60 RGB at 10 bits per channel exceeds the virtual
+  HDMI output's 600 MHz TMDS limit.
+- Moonlight's **Disconnect** can leave the app running for resume. Use **Quit**
+  to trigger Sunshine's undo hook. Standby behavior depends on the monitor.
 - **A game that is already running keeps its old resolution** when the display
   switches (partial image plus garbage). Start games after connecting, or toggle
   the game's display mode. No tool can make a running game re-read its screen.

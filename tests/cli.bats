@@ -17,7 +17,7 @@ setup() { SVD="$BATS_TEST_DIRNAME/../svd"; }
 @test "help lists all commands" {
   run "$SVD" help
   [ "$status" -eq 0 ]
-  for c in install repair status check-prereqs disable enable heal heal-check uninstall; do
+  for c in install repair status probe check-prereqs disable enable heal heal-check uninstall; do
     [[ "$output" == *"$c"* ]] || false
   done
 }

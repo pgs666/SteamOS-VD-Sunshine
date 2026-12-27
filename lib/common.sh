@@ -9,6 +9,7 @@ log() {
   local msg
   msg="[$( { date '+%Y-%m-%d %H:%M:%S'; } 2>/dev/null || echo '?')] $*"
   echo "$msg"
+  if [ "$DRY_RUN" = "1" ]; then return 0; fi
   mkdir -p "$(dirname "$SVD_LOG")" 2>/dev/null || true
   echo "$msg" >> "$SVD_LOG" 2>/dev/null || true
   # repair runs as root; keep the log writable for the unprivileged svd-heal
